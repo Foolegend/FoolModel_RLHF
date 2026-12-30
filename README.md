@@ -1,26 +1,32 @@
 # RLHF 从零实现
 
 一个用 PyTorch 从零实现的 RLHF（Reinforcement Learning from Human Feedback）训练项目。
-不依赖 `transformers` / `trl`，代码短小清晰，可在 CPU 上直接跑通完整的三阶段流程。
+不依赖 `transformers` / `trl`，代码短小清晰，可在 CPU 上直接跑通完整流程
+（**预训练 → 精调 SFT → RLHF（RM + PPO）**）。
 
-## 什么是 RLHF
+## 训练流程
 
-RLHF 通常分三步：
+完整流程包含三个大过程：
 
-1. **SFT（监督微调）**：在示范数据上微调预训练语言模型，得到初始策略。
-2. **RM（奖励模型）**：在人类偏好对 `(chosen, rejected)` 上训练一个打分模型，
-   用 Bradley-Terry 损失让 `r(chosen) > r(rejected)`。
-3. **PPO（强化学习）**：用奖励模型指导策略生成更受偏好的回答，
-   同时用 KL 散度惩罚约束策略不要偏离 SFT 参考模型太远。
+1. **预训练（Pretraining）**：在无标签通用文本上做自监督下一 token 预测，
+   得到具备基础语言能力的基座模型。
+2. **精调（SFT，监督微调）**：在示范数据（指令-回答对）上微调预训练模型，得到初始策略。
+3. **RLHF**，又分两步：
+   - **RM（奖励模型）**：在人类偏好对 `(chosen, rejected)` 上训练打分模型，
+     用 Bradley-Terry 损失让 `r(chosen) > r(rejected)`；
+   - **PPO（强化学习）**：用奖励模型指导策略生成更受偏好的回答，
+     同时用 KL 散度惩罚约束策略不要偏离 SFT 参考模型太远。
 
-本项目完整实现了以上三步，并内置一个可在 CPU 上秒级收敛的**玩具任务**：
+本项目完整实现了以上流程，并内置一个可在 CPU 上秒级收敛的**玩具任务**：
 
 | 部分 | 内容 |
 | --- | --- |
+| 预训练语料 | `the cat is here` 等通用描述句（无问答格式、无偏好） |
 | prompt | `Q: cat\nA: ` |
 | 好回答 chosen | `i like cat` |
 | 坏回答 rejected | `i hate cat` |
 
+预训练阶段先学到基础字符/词搭配；
 SFT 阶段用好坏回答各半训练，得到"好坏各半"的初始策略；
 RM 阶段从偏好对中学到 `like > hate`；
 PPO 阶段用 RM 的奖励把策略拉向 `like`。
@@ -29,7 +35,7 @@ PPO 阶段用 RM 的奖励把策略拉向 `like`。
 
 ```
 .
-├── train.py                      # 入口：SFT -> RM -> PPO
+├── train.py                      # 入口：预训练 -> SFT -> RM -> PPO
 ├── requirements.txt
 ├── pyproject.toml
 ├── src/
@@ -40,13 +46,14 @@ PPO 阶段用 RM 的奖励把策略拉向 `like`。
 │   │   └── dataset.py            # 内置玩具偏好数据集
 │   ├── models/                   # 模型层
 │   │   ├── backbone.py           # Transformer 主干（注意力/Block）
-│   │   ├── language_model.py     # TransformerLM（SFT/参考模型）
+│   │   ├── language_model.py     # TransformerLM（预训练/SFT/参考模型）
 │   │   ├── reward_model.py       # RewardModel
 │   │   └── actor_critic.py       # ActorCriticLM（PPO 策略+价值）
 │   ├── trainers/                 # 训练层
-│   │   ├── sft.py                # 阶段 1：监督微调
-│   │   ├── rm.py                 # 阶段 2：奖励模型
-│   │   └── ppo.py                # 阶段 3：PPO（rollout/GAE/裁剪目标）
+│   │   ├── pretrain.py           # 阶段 1：预训练
+│   │   ├── sft.py                # 阶段 2：监督微调（从预训练初始化）
+│   │   ├── rm.py                 # 阶段 3：奖励模型
+│   │   └── ppo.py                # 阶段 4：PPO（rollout/GAE/裁剪目标）
 │   └── utils/                    # 工具
 │       └── common.py             # 种子/设备/padding/checkpoint
 └── checkpoints/                  # 训练产物（git 忽略）
@@ -62,6 +69,7 @@ python train.py                 # 跑完整流程
 也可以分阶段运行：
 
 ```bash
+python train.py --stage pretrain
 python train.py --stage sft
 python train.py --stage rm
 python train.py --stage ppo
@@ -70,7 +78,9 @@ python train.py --stage ppo
 CPU 上几十秒即可跑完，训练日志大致如下（数值会随随机种子略有波动）：
 
 ```
-[SFT] epoch 300/300  loss=0.1373
+[PRE] epoch 200/200  loss=0.1349
+[SFT] 从预训练模型初始化: checkpoints/pretrain.pt
+[SFT] epoch 300/300  loss=0.1329
 [RM ] epoch 300/300  loss=0.0000  acc=1.00
 [PPO] 训练前示例: prompt='Q: cat\nA: ' -> 'i hate cat'  RM_reward=-5.495
 [PPO] step   1/150  rm_reward=-1.438  kl=0.0000  loss=3.9882
@@ -104,7 +114,7 @@ CPU 上几十秒即可跑完，训练日志大致如下（数值会随随机种�
 
 详细数学原理见 [`doc/RLHF_math_derivation.md`](doc/RLHF_math_derivation.md)，包含：
 
-- SFT：最大似然与交叉熵梯度
+- 预训练 / SFT：最大似然与交叉熵梯度
 - 奖励模型：Bradley-Terry 偏好模型
 - RLHF 目标：KL 正则目标与闭式最优策略
 - PPO：策略梯度、GAE、重要性采样与裁剪目标
@@ -115,7 +125,7 @@ CPU 上几十秒即可跑完，训练日志大致如下（数值会随随机种�
 
 玩具任务是为了在 CPU 上验证算法正确性。迁移到真实任务时，只需替换三处：
 
-1. **数据**：`data.py` 换成真实指令数据 + 人类偏好对；
+1. **数据**：预训练换成大规模无标签语料，SFT/RM 换成真实指令数据 + 人类偏好对；
 2. **模型/分词器**：用 HuggingFace `AutoModelForCausalLM` + `AutoTokenizer` 替换
    `TransformerLM` / `CharTokenizer`（`ActorCriticLM` 可拆成 policy + value 两个模型）；
 3. **生成**：`rollout` 换成模型的 `generate`，其余奖励构造、GAE、PPO 损失逻辑保持不变。

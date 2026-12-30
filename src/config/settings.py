@@ -15,8 +15,18 @@ class ModelConfig:
 
 
 @dataclass
+class PretrainConfig:
+    """阶段 1：预训练（通用文本上的自监督下一 token 预测）。"""
+    batch_size: int = 16
+    epochs: int = 200
+    lr: float = 3e-3
+    grad_clip: float = 1.0
+    seed: int = 42
+
+
+@dataclass
 class SFTConfig:
-    """阶段 1：监督微调。"""
+    """阶段 2：监督微调（精调）。"""
     batch_size: int = 16
     epochs: int = 300
     lr: float = 3e-3
@@ -26,7 +36,7 @@ class SFTConfig:
 
 @dataclass
 class RMConfig:
-    """阶段 2：奖励模型。"""
+    """阶段 3：奖励模型（RLHF 第一部分）。"""
     batch_size: int = 16
     epochs: int = 300
     lr: float = 3e-3
@@ -36,7 +46,7 @@ class RMConfig:
 
 @dataclass
 class PPOConfig:
-    """阶段 3：PPO 强化学习。"""
+    """阶段 4：PPO 强化学习（RLHF 第二部分）。"""
     batch_size: int = 8
     steps: int = 150
     ppo_epochs: int = 4
@@ -56,6 +66,7 @@ class PPOConfig:
 @dataclass
 class Config:
     model: ModelConfig = field(default_factory=ModelConfig)
+    pretrain: PretrainConfig = field(default_factory=PretrainConfig)
     sft: SFTConfig = field(default_factory=SFTConfig)
     rm: RMConfig = field(default_factory=RMConfig)
     ppo: PPOConfig = field(default_factory=PPOConfig)

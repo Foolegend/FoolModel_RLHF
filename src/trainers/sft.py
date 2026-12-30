@@ -1,6 +1,7 @@
-"""阶段 1：监督微调 (Supervised Fine-Tuning)。
+"""阶段 2：监督微调 (Supervised Fine-Tuning / 精调)。
 
-在演示数据上做标准的因果语言模型训练（next-token prediction）。
+在演示数据（指令-回答对）上做标准的因果语言模型训练（next-token prediction）。
+若已有预训练模型 pretrain.pt，则从它初始化；否则从随机初始化开始。
 训练好的模型有两个用途：
   1. 作为 PPO 阶段的策略初始化（Actor）；
   2. 复制一份冻结作为参考模型（Reference），用于 KL 约束防止跑偏。
@@ -12,7 +13,7 @@ import torch
 import torch.nn.functional as F
 
 from models import TransformerLM
-from utils import set_seed, get_device, pad_sequences, save_checkpoint
+from utils import set_seed, get_device, pad_sequences, save_checkpoint, load_checkpoint
 
 
 def _collate(examples, pad_id, device):
@@ -29,6 +30,14 @@ def train_sft(cfg, dataset, verbose=True):
     device = get_device(cfg.device)
     tok = dataset.tokenizer
     model = TransformerLM(tok.vocab_size, cfg.model).to(device)
+    pretrain_path = os.path.join(cfg.save_dir, "pretrain.pt")
+    if os.path.exists(pretrain_path):
+        state = load_checkpoint(pretrain_path, map_location=device)
+        model.load_state_dict(state["model"])
+        if verbose:
+            print(f"[SFT] 从预训练模型初始化: {pretrain_path}")
+    elif verbose:
+        print("[SFT] 未找到预训练模型 pretrain.pt，从随机初始化开始")
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.sft.lr)
 
     model.train()

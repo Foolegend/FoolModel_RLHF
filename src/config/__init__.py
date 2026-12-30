@@ -1,3 +1,3 @@
-from .settings import Config, ModelConfig, RMConfig, PPOConfig, SFTConfig
+from .settings import Config, ModelConfig, PretrainConfig, RMConfig, PPOConfig, SFTConfig
 
-__all__ = ["Config", "ModelConfig", "SFTConfig", "RMConfig", "PPOConfig"]
+__all__ = ["Config", "ModelConfig", "PretrainConfig", "SFTConfig", "RMConfig", "PPOConfig"]
