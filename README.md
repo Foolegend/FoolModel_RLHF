@@ -100,6 +100,17 @@ CPU 上几十秒即可跑完，训练日志大致如下（数值会随随机种�
 ### 模型共享权重
 `lm_head` 与 `tok_emb` 共享参数（weight tying），减少参数量。
 
+## 数学推导
+
+详细数学原理见 [`doc/RLHF_math_derivation.md`](doc/RLHF_math_derivation.md)，包含：
+
+- SFT：最大似然与交叉熵梯度
+- 奖励模型：Bradley-Terry 偏好模型
+- RLHF 目标：KL 正则目标与闭式最优策略
+- PPO：策略梯度、GAE、重要性采样与裁剪目标
+- DPO：直接从偏好数据优化策略
+- 公式与代码对应关系
+
 ## 改成真实大模型任务
 
 玩具任务是为了在 CPU 上验证算法正确性。迁移到真实任务时，只需替换三处：
